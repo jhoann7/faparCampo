@@ -1,7 +1,5 @@
-import { useCallback, useState } from 'react';
-import { Alert, Button, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { NavigationContainer, useFocusEffect } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, BackHandler, Button, StatusBar, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
@@ -10,7 +8,8 @@ import * as Notifications from 'expo-notifications';
 // 10.0.2.2 = computador visto de dentro do emulador Android
 const API = 'http://10.0.2.2:3000';
 const TIPOS = ['Floresta', 'Pastagem', 'Agricultura', 'Capoeira'];
-const Stack = createNativeStackNavigator();
+// cada tela é montada ao ser aberta, então basta um useEffect
+const useFocusEffect = efeito => useEffect(efeito, [efeito]);
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({ shouldShowBanner: true, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
@@ -162,19 +161,44 @@ function Detalhes({ navigation, route }) {
   );
 }
 
+const TELAS = { Lista: [Lista, 'FaparCampo'], Ponto: [Formulario, 'Ponto'], Detalhes: [Detalhes, 'Detalhes'] };
+
 export default function App() {
+  const [pilha, setPilha] = useState([{ nome: 'Lista' }]);
+  const navigation = {
+    navigate: (nome, params) => setPilha(p => [...p, { nome, params }]),
+    popTo: (nome, params) => setPilha(p => {
+      const i = p.findIndex(t => t.nome === nome);
+      return [...p.slice(0, i < 0 ? -1 : i), { nome, params }];
+    }),
+  };
+  const voltar = () => setPilha(p => p.slice(0, -1));
+
+  useEffect(() => {
+    const botao = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (pilha.length === 1) return false;
+      voltar();
+      return true;
+    });
+    return () => botao.remove();
+  }, [pilha]);
+
+  const atual = pilha[pilha.length - 1];
+  const [Tela, tituloTela] = TELAS[atual.nome];
   return (
-    <NavigationContainer>
-      <Stack.Navigator screenOptions={{ headerStyle: { backgroundColor: '#14442d' }, headerTintColor: '#fff' }}>
-        <Stack.Screen name="Lista" component={Lista} options={{ title: 'FaparCampo' }} />
-        <Stack.Screen name="Ponto" component={Formulario} />
-        <Stack.Screen name="Detalhes" component={Detalhes} />
-      </Stack.Navigator>
-    </NavigationContainer>
+    <View style={{ flex: 1 }}>
+      <View style={s.topo}>
+        {pilha.length > 1 && <Pressable onPress={voltar}><Text style={s.topoTexto}>Voltar</Text></Pressable>}
+        <Text style={s.topoTexto}>{tituloTela}</Text>
+      </View>
+      <Tela key={pilha.length + atual.nome} navigation={navigation} route={atual} />
+    </View>
   );
 }
 
 const s = StyleSheet.create({
+  topo: { flexDirection: 'row', gap: 20, backgroundColor: '#14442d', padding: 16, paddingTop: (StatusBar.currentHeight ?? 40) + 12 },
+  topoTexto: { color: '#fff', fontSize: 18 },
   tela: { flex: 1, padding: 16, backgroundColor: '#f3f7f4' },
   campo: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#b7c9bd', borderRadius: 6, padding: 10, marginBottom: 8 },
   linha: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
